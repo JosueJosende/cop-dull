@@ -851,6 +851,7 @@ article.page {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 20px;
   padding: 12px 0;
   border-bottom: 1px solid var(--view-border);
 }
@@ -873,6 +874,23 @@ article.page {
 .setting-desc {
   font-size: 13px;
   color: var(--text-muted);
+}
+
+.setting-note {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.backup-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.switch input:disabled + .slider {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 /* Toggle Switch */

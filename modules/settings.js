@@ -1,6 +1,7 @@
 
 import { fadeIn, fadeOut } from './nav.js'
 import { I18N } from '../i18n/translations.js'
+import { exportBackup, handleImportFile } from './backup.js'
 
 // Default Configuration
 const DEFAULT_CONFIG = {
@@ -229,11 +230,26 @@ function renderSettingsUI() {
         <div class="setting-info">
           <span class="setting-label">${t.enableSync}</span>
           <span class="setting-desc">${t.enableSyncDesc}</span>
+          <span class="setting-note">${t.syncUnavailableNote}</span>
         </div>
         <label class="switch">
-          <input type="checkbox" id="toggleSyncSetting" ${currentConfig.enableSync ? 'checked' : ''}>
+          <input type="checkbox" id="toggleSyncSetting" disabled>
           <span class="slider"></span>
         </label>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <h3>${t.backupSection}</h3>
+      <div class="setting-item">
+        <div class="setting-info">
+          <span class="setting-desc">${t.backupDesc}</span>
+        </div>
+        <div class="backup-actions">
+          <button id="exportBackupBtn" class="btn btn-secondary" type="button">${t.exportBackup}</button>
+          <button id="importBackupBtn" class="btn btn-secondary" type="button">${t.importBackup}</button>
+          <input type="file" id="importBackupInput" accept="application/json,.json" style="display: none;">
+        </div>
       </div>
     </div>
 
@@ -287,8 +303,21 @@ function renderSettingsUI() {
     updateConfig('showCleaner', e.target.checked)
   })
 
-  document.getElementById('toggleSyncSetting').addEventListener('change', (e) => {
-    updateConfig('enableSync', e.target.checked)
+  document.getElementById('exportBackupBtn').addEventListener('click', () => {
+    exportBackup(currentConfig)
+  })
+
+  const importBackupInput = document.getElementById('importBackupInput')
+  document.getElementById('importBackupBtn').addEventListener('click', () => {
+    importBackupInput.click()
+  })
+
+  importBackupInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0]
+    if (file) {
+      handleImportFile(file, applyImportedConfig)
+    }
+    e.target.value = ''
   })
   
   document.getElementById('themeSelect').addEventListener('change', (e) => {
@@ -307,55 +336,41 @@ function renderSettingsUI() {
 }
 
 function updateConfig(key, value) {
+  if (key === 'enableSync') return
   currentConfig[key] = value
   if (key === 'folderColor') folderColor = value
   saveConfig()
   applyConfig()
 }
 
-function saveConfig() {
-  // Always save to local to keep 'enableSync' preference persistent locally
-  localStorage.setItem('copdullConfig', JSON.stringify(currentConfig))
+function applyImportedConfig(importedConfig) {
+  currentConfig = { ...DEFAULT_CONFIG, ...importedConfig, enableSync: false }
+  folderColor = currentConfig.folderColor
+  saveConfig()
+  applyConfig()
+  applyTranslations()
+  renderSettingsUI()
+}
 
-  // If sync is enabled, also save to cloud
-  if (currentConfig.enableSync && browser && browser.storage && browser.storage.sync) {
-    browser.storage.sync.set({ copdullConfig: currentConfig })
-  }
+function saveConfig() {
+  localStorage.setItem('copdullConfig', JSON.stringify(currentConfig))
 }
 
 function loadConfig() {
   return new Promise((resolve) => {
-    // 1. Load Local
     const stored = localStorage.getItem('copdullConfig')
     let localConfig = {}
-    
+
     if (stored) {
-      localConfig = JSON.parse(stored)
+      try {
+        localConfig = JSON.parse(stored)
+      } catch {
+        localConfig = {}
+      }
     }
 
-    // Default 'enableSync' is true in DEFAULT_CONFIG, but let's check local override
-    // If never saved, it uses default.
-    const mergedLocal = { ...DEFAULT_CONFIG, ...localConfig }
-    
-    // 2. Check Sync if enabled
-    if (mergedLocal.enableSync && browser && browser.storage && browser.storage.sync) {
-      browser.storage.sync.get(['copdullConfig'], (result) => {
-        if (result.copdullConfig) {
-          // Merge: Default < Local < Sync (Sync wins if enabled?)
-          // actually if user enabled sync, we trust sync data.
-          // BUT if sync is empty (first time), we might want to push local?
-          // For now simplest: Sync overwrites Local if present.
-          currentConfig = { ...mergedLocal, ...result.copdullConfig }
-        } else {
-          // First time syncing or empty
-          currentConfig = mergedLocal
-        }
-        resolve()
-      })
-    } else {
-      currentConfig = mergedLocal
-      resolve()
-    }
+    currentConfig = { ...DEFAULT_CONFIG, ...localConfig, enableSync: false }
+    resolve()
   })
 }
 

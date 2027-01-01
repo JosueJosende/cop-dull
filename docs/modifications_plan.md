@@ -47,9 +47,15 @@ Este documento detalla el plan de trabajo para implementar las funcionalidades s
 **Beneficio**: Mejor experiencia de usuario.
 **Implementación**: Variables CSS y persistencia en `localStorage` o `chrome.storage`.
 
-### 7. Sincronización de Configuración (IMPLEMENTADO)
-**Descripción**: Guardar preferencias (orden, temas) en la cuenta de Google.
-**Implementación**: Usar `chrome.storage.sync`.
+### 7. Sincronización de Configuración (DESHABILITADO)
+**Descripción**: La sección de sincronización permanece visible en Settings pero con el interruptor deshabilitado y una nota de no disponibilidad. Se eliminaron las lecturas y escrituras a `browser.storage.sync`.
+
+### 11. Copia de Seguridad: Exportar e Importar (IMPLEMENTADO)
+**Descripción**: Permitir exportar e importar la configuración actual y el árbol de la barra de marcadores (raíz `1`) en formato JSON (`copdull-backup-YYYY-MM-DD.json`).
+**Implementación**:
+- Nuevo módulo `modules/backup.js` con helpers puros de serialización y validación de esquema (`app: "copdull"`, `version: 1`).
+- En Settings, nueva sección "Copia de seguridad" con botones para exportar e importar (validación previa, modal de error si no es válido y modal de confirmación antes de reemplazar configuración y marcadores).
+- Traducciones añadidas en `es`, `en` y `ca`.
 
 ### 8. Limpieza de marcadores (IMPLEMENTADO)
 **Descripción**: Eliminar marcadores que se repiten, marcadores que no se usan y marcadores que no existen.
