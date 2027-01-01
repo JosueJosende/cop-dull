@@ -38,9 +38,11 @@ Este documento detalla el plan de trabajo para implementar las funcionalidades s
 **Implementación**: Similar a `apps.js`, asegurar visualización limpia.
 
 ### 5. Drag & Drop (Arrastrar y Soltar) (IMPLEMENTADO)
-**Descripción**: Permitir reordenar marcadores y moverlos entre carpetas.
-**Beneficio**: Mejor organización visual.
-**Implementación**: Usar API HTML5 Drag and Drop o una librería ligera. Actualizar `chrome.bookmarks.move`.
+**Descripción**: Permitir reordenar marcadores y moverlos entre carpetas, así como arrastrar cualquier carpeta de la barra (`.card` o `.folder`) sobre otra carpeta de la barra para convertirla en subcarpeta.
+**Implementación**: Usar API HTML5 Drag and Drop. Actualizar con `browser.bookmarks.move`.
+- Al soltar una `.card` o `.folder` sobre la zona media (`.drop-target-folder`) de otra `.card` o `.folder`, se mueve con `parentId` igual al `dataset.id` de la carpeta destino y se refresca la vista (`refreshBookmarks`).
+- Se impide soltar una carpeta dentro de sí misma, de una subcarpeta suya o de su propia `.card` ancestro.
+- Se mantiene el comportamiento existente al soltar enlaces (`.link`) dentro de carpetas/cards y al reordenar con `placeholder`.
 
 ### 6. Temas y Personalización (IMPLEMENTADO)
 **Descripción**: Modo Claro/Oscuro y colores de acento.
@@ -56,6 +58,13 @@ Este documento detalla el plan de trabajo para implementar las funcionalidades s
 - Nuevo módulo `modules/backup.js` con helpers puros de serialización y validación de esquema (`app: "copdull"`, `version: 1`).
 - En Settings, nueva sección "Copia de seguridad" con botones para exportar e importar (validación previa, modal de error si no es válido y modal de confirmación antes de reemplazar configuración y marcadores).
 - Traducciones añadidas en `es`, `en` y `ca`.
+
+### 12. Arrastrar Carpeta a Espacio Libre para Crear Card (IMPLEMENTADO)
+**Descripción**: Al arrastrar una carpeta (`.folder`) y soltarla en el espacio libre fuera de `.card`, `.folder` y `.link`, la carpeta se mueve a la raíz de la Barra de marcadores (nodo `1`) y pasa a mostrarse como una card propia.
+**Implementación**:
+- En `modules/dragDrop.js`, `handleDragOver` limpia el estado de `.drop-target-folder` y `placeholder` al pasar por espacio libre (manteniendo `e.preventDefault()`).
+- En `handleDrop`, si no hay `.drop-target-folder` ni `placeholder` adjunto, el drop ocurre fuera de `.card`, `.folder` y `.link`, y el origen es una `.folder` (ni `.card` ni `.link`), se ejecuta `browser.bookmarks.move` con `parentId: '1'` y al completarse se refresca la vista (`getTree` -> `displayBookmarks` -> `initDragDrop`).
+- Se conserva el comportamiento existente al soltar dentro de carpetas/cards, al reordenar con `placeholder`, y al soltar `.card` o `.link` en espacio libre (sin acción).
 
 ### 8. Limpieza de marcadores (IMPLEMENTADO)
 **Descripción**: Eliminar marcadores que se repiten, marcadores que no se usan y marcadores que no existen.

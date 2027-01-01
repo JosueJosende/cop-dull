@@ -37,10 +37,20 @@ export function initDragDrop() {
     e.dataTransfer.dropEffect = 'move'
 
     const target = e.target.closest('.link, .folder, .card')
-    if (!target) return
+    if (!target) {
+      if (e.target !== placeholder) {
+        document.querySelectorAll('.drop-target-folder').forEach(el => el.classList.remove('drop-target-folder'))
+        if (placeholder.parentNode) placeholder.parentNode.removeChild(placeholder)
+      }
+      return
+    }
 
-    // Evitar soltar dentro de sí mismo
-    if (dragSource && (target === dragSource || dragSource.contains(target))) {
+    if (!dragSource) return
+
+    // Evitar soltar dentro de sí mismo o de un descendiente
+    if (target === dragSource || dragSource.contains(target)) {
+      document.querySelectorAll('.drop-target-folder').forEach(el => el.classList.remove('drop-target-folder'))
+      if (placeholder.parentNode) placeholder.parentNode.removeChild(placeholder)
       return
     }
 
@@ -66,13 +76,18 @@ export function initDragDrop() {
     document.querySelectorAll('.drop-target-folder').forEach(el => el.classList.remove('drop-target-folder'))
 
     // LOGICA DE SOLTAR DENTRO DE CARPETA
-    // Permitir soltar enlace/carpeta DENTRO de otra carpeta/cartel.
-    // No se puede soltar una Carta en una Carta (generalmente).
+    // Permitir soltar enlace/carpeta/card DENTRO de otra carpeta/card como subcarpeta o marcador.
     const draggingCard = dragSource.classList.contains('card')
-    
-    if (!draggingCard && (isFolder || isCard)) {
-       // Si se está sobre el medio -> Soltar Dentro
-       if (relativeY > height * edgeThreshold && relativeY < height * (1 - edgeThreshold)) {
+    const draggingFolder = draggingCard || dragSource.classList.contains('folder')
+    const overCardHeader = isCard && Boolean(e.target.closest('.card-header'))
+
+    if ((isFolder || isCard) && !target.contains(dragSource)) {
+       // Para cards, soltar sobre la cabecera siempre anida la carpeta/card arrastrada dentro.
+       // Para el resto, si se está sobre el medio -> Soltar Dentro (manteniendo el reordenar en los bordes).
+       if (
+         (draggingFolder && overCardHeader) ||
+         (relativeY > height * edgeThreshold && relativeY < height * (1 - edgeThreshold))
+       ) {
           if (placeholder.parentNode) placeholder.parentNode.removeChild(placeholder)
           target.classList.add('drop-target-folder')
           return
@@ -114,14 +129,34 @@ export function initDragDrop() {
     e.preventDefault()
     
     const dropTargetFolder = document.querySelector('.drop-target-folder')
-    
+    const droppedOnItem = e.target.closest('.card, .folder, .link')
+
     // SOLTAR DENTRO DE CARPETA
     if (dropTargetFolder) {
+      if (
+        !dragSource ||
+        !dragSourceId ||
+        dropTargetFolder === dragSource ||
+        dragSource.contains(dropTargetFolder) ||
+        dropTargetFolder.contains(dragSource)
+      ) {
+        cleanup()
+        return
+      }
+
       // Usa dataset.id para carpetas, pero para tarjetas necesitamos el ID de la carpeta que representa.
       // Las tarjetas tienen dataset.id (que es el ID de la carpeta).
       const parentId = dropTargetFolder.dataset.id
-      
-      if (dragSource) dragSource.remove()
+      const isDraggingFolder = dragSource.classList.contains('card') || dragSource.classList.contains('folder')
+
+      if (isDraggingFolder) {
+        const sourceId = dragSourceId
+        cleanup()
+        moveBookmark(sourceId, parentId, undefined, refreshBookmarks)
+        return
+      }
+
+      dragSource.remove()
       moveBookmark(dragSourceId, parentId) // Añade al final
     } 
     // REORDENAR
@@ -173,6 +208,20 @@ export function initDragDrop() {
       
       moveBookmark(dragSourceId, parentId, newIndex)
     }
+    // SOLTAR CARPETA EN ESPACIO LIBRE -> MOVER A BARRA DE MARCADORES (CREAR CARD)
+    else if (
+      !droppedOnItem &&
+      dragSource &&
+      dragSourceId &&
+      dragSource.classList.contains('folder') &&
+      !dragSource.classList.contains('card') &&
+      !dragSource.classList.contains('link')
+    ) {
+      const sourceId = dragSourceId
+      cleanup()
+      moveBookmark(sourceId, '1', undefined, refreshBookmarks)
+      return
+    }
 
     cleanup()
     
@@ -194,7 +243,7 @@ export function initDragDrop() {
     if (masonryTimeout) clearTimeout(masonryTimeout)
   }
 
-  function moveBookmark(id, parentId, index) {
+  function moveBookmark(id, parentId, index, onSuccess) {
     const destination = { parentId: parentId }
     if (typeof index === 'number') {
       destination.index = index
@@ -205,8 +254,25 @@ export function initDragDrop() {
     browser.bookmarks.move(id, destination, (result) => {
        if (browser.runtime.lastError) {
          console.error(browser.runtime.lastError.message)
-         // window.location.reload() // O mostrar error
+         return
        }
+       if (typeof onSuccess === 'function') {
+         onSuccess(result)
+       }
+    })
+  }
+
+  async function refreshBookmarks() {
+    const listContainer = document.getElementById('bookmarkList')
+    const { displayBookmarks } = await import('./bookmarks.js')
+    const { initDragDrop: rebindDragDrop } = await import('./dragDrop.js')
+
+    if (!listContainer) return
+    listContainer.innerHTML = ''
+
+    browser.bookmarks.getTree(async (nodes) => {
+      await displayBookmarks(nodes)
+      rebindDragDrop()
     })
   }
 }
